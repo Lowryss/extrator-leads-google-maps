@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"runtime/debug"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -180,6 +181,9 @@ func (e *Entry) CsvHeaders() []string {
 }
 
 func (e *Entry) CsvRow() []string {
+	// Score is computed here rather than cached on Entry to keep Entry a pure
+	// data struct. CsvRow is called once per entry during export, so the cost
+	// is acceptable.
 	ls := CalculateLeadScore(e)
 
 	email := ""
@@ -189,9 +193,14 @@ func (e *Entry) CsvRow() []string {
 
 	hours := ""
 	if len(e.OpenHours) > 0 {
-		parts := make([]string, 0, len(e.OpenHours))
-		for day, h := range e.OpenHours {
-			parts = append(parts, day+": "+strings.Join(h, ", "))
+		days := make([]string, 0, len(e.OpenHours))
+		for day := range e.OpenHours {
+			days = append(days, day)
+		}
+		sort.Strings(days)
+		parts := make([]string, 0, len(days))
+		for _, day := range days {
+			parts = append(parts, day+": "+strings.Join(e.OpenHours[day], ", "))
 		}
 		hours = strings.Join(parts, " | ")
 	}
@@ -206,7 +215,7 @@ func (e *Entry) CsvRow() []string {
 		e.CompleteAddress.City,
 		e.CompleteAddress.State,
 		e.CompleteAddress.PostalCode,
-		stringify(e.ReviewRating),
+		strconv.FormatFloat(e.ReviewRating, 'f', 1, 64),
 		stringify(e.ReviewCount),
 		stringify(len(e.Images)),
 		hours,
