@@ -125,9 +125,12 @@ func CalculateLeadScore(e *Entry) LeadScore {
 // hasRecentReviews retorna true se alguma avaliação foi feita recentemente (~30 dias).
 // Usa o campo When que é uma string relativa como "há 2 dias", "há 1 semana".
 func hasRecentReviews(reviews []Review) bool {
+	// recentIndicators uses substring matching against relative date strings
+	// (e.g. "há 2 dias", "1 week ago"). This is a heuristic — it may produce
+	// false positives if these substrings appear incidentally in review text.
 	recentIndicators := []string{
-		"hora", "horas", "dia", "dias", "semana", "semanas",
-		"hour", "hours", "day", "days", "week", "weeks",
+		"hora", "dia", "semana",
+		"hour", "day", "week",
 	}
 
 	for _, r := range reviews {
@@ -162,6 +165,7 @@ func hasPositiveSentiment(reviews []Review) bool {
 			}
 		}
 
+		// Require at least 2 positive reviews to reduce noise from single outliers.
 		if count >= 2 {
 			return true
 		}
