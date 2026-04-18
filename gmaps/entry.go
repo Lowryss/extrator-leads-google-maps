@@ -158,79 +158,63 @@ func (e *Entry) Validate() error {
 
 func (e *Entry) CsvHeaders() []string {
 	return []string{
-		"input_id",
-		"link",
-		"title",
-		"category",
-		"address",
-		"open_hours",
-		"popular_times",
-		"website",
-		"phone",
-		"plus_code",
-		"review_count",
-		"review_rating",
-		"reviews_per_rating",
-		"latitude",
-		"longitude",
-		"cid",
-		"status",
-		"descriptions",
-		"reviews_link",
-		"thumbnail",
-		"timezone",
-		"price_range",
-		"data_id",
-		"place_id",
-		"images",
-		"reservations",
-		"order_online",
-		"menu",
-		"owner",
-		"complete_address",
-		"about",
-		"user_reviews",
-		"user_reviews_extended",
-		"emails",
+		"Nome",
+		"Categoria",
+		"Telefone",
+		"Site",
+		"Email",
+		"Endereço",
+		"Cidade",
+		"Estado",
+		"CEP",
+		"Avaliação",
+		"Nº de Avaliações",
+		"Nº de Fotos",
+		"Horário de Funcionamento",
+		"Status do Negócio",
+		"Completude",
+		"Qualificação",
+		"Pontuação",
+		"Link Google Maps",
 	}
 }
 
 func (e *Entry) CsvRow() []string {
+	ls := CalculateLeadScore(e)
+
+	email := ""
+	if len(e.Emails) > 0 {
+		email = e.Emails[0]
+	}
+
+	hours := ""
+	if len(e.OpenHours) > 0 {
+		parts := make([]string, 0, len(e.OpenHours))
+		for day, h := range e.OpenHours {
+			parts = append(parts, day+": "+strings.Join(h, ", "))
+		}
+		hours = strings.Join(parts, " | ")
+	}
+
 	return []string{
-		e.ID,
-		e.Link,
 		e.Title,
 		e.Category,
-		e.Address,
-		stringify(e.OpenHours),
-		stringify(e.PopularTimes),
-		e.WebSite,
 		e.Phone,
-		e.PlusCode,
-		stringify(e.ReviewCount),
+		e.WebSite,
+		email,
+		e.Address,
+		e.CompleteAddress.City,
+		e.CompleteAddress.State,
+		e.CompleteAddress.PostalCode,
 		stringify(e.ReviewRating),
-		stringify(e.ReviewsPerRating),
-		stringify(e.Latitude),
-		stringify(e.Longtitude),
-		e.Cid,
+		stringify(e.ReviewCount),
+		stringify(len(e.Images)),
+		hours,
 		e.Status,
-		e.Description,
-		e.ReviewsLink,
-		e.Thumbnail,
-		e.Timezone,
-		e.PriceRange,
-		e.DataID,
-		e.PlaceID,
-		stringify(e.Images),
-		stringify(e.Reservations),
-		stringify(e.OrderOnline),
-		stringify(e.Menu),
-		stringify(e.Owner),
-		stringify(e.CompleteAddress),
-		stringify(e.About),
-		stringify(e.UserReviews),
-		stringify(e.UserReviewsExtended),
-		stringSliceToString(e.Emails),
+		string(ls.Completude),
+		string(ls.Grade),
+		stringify(ls.Score),
+		e.Link,
 	}
 }
 
