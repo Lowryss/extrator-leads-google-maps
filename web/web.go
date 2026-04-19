@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"embed"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/gosom/google-maps-scraper/gmaps"
+	sheetsExporter "github.com/gosom/google-maps-scraper/sheets"
 )
 
 //go:embed static
@@ -116,6 +119,12 @@ func New(svc *Service, addr string) (*Server, error) {
 		}
 
 		ans.download(w, r)
+	})
+
+	mux.HandleFunc("/sheets-export", ans.sheetsExportHandler)
+	mux.HandleFunc("/job-stats/{id}", func(w http.ResponseWriter, r *http.Request) {
+		r = requestWithID(r)
+		ans.jobStatsHandler(w, r)
 	})
 
 	handler := securityHeaders(mux)
@@ -467,6 +476,143 @@ func (s *Server) delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+// --- Sheets Export ---
+
+type sheetsExportRequest struct {
+	JobID         string `json:"job_id"`
+	SpreadsheetID string `json:"spreadsheet_id"`
+}
+
+func (s *Server) sheetsExportHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req sheetsExportRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "corpo da requisição inválido", http.StatusBadRequest)
+		return
+	}
+
+	if req.JobID == "" || req.SpreadsheetID == "" {
+		http.Error(w, "job_id e spreadsheet_id são obrigatórios", http.StatusBadRequest)
+		return
+	}
+
+	csvPath, err := s.svc.GetCSV(r.Context(), req.JobID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+
+	job, err := s.svc.Get(r.Context(), req.JobID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+
+	credFile := os.Getenv("GOOGLE_CREDENTIALS_FILE")
+	if credFile == "" {
+		credFile = "credentials.json"
+	}
+
+	if err := sheetsExporter.ExportCSVToSheet(r.Context(), credFile, req.SpreadsheetID, job.Name, csvPath); err != nil {
+		http.Error(w, "falha ao exportar: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte("OK"))
+}
+
+// --- Job Stats ---
+
+type jobStats struct {
+	Total       int `json:"total"`
+	Completo    int `json:"completo"`
+	Parcial     int `json:"parcial"`
+	SemTel      int `json:"sem_telefone"`
+	Premium     int `json:"premium"`
+	Qualificado int `json:"qualificado"`
+	Basico      int `json:"basico"`
+	Fraco       int `json:"fraco"`
+}
+
+func (s *Server) jobStatsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	r = requestWithID(r)
+
+	jobID, ok := getIDFromRequest(r)
+	if !ok {
+		http.Error(w, "id inválido", http.StatusBadRequest)
+		return
+	}
+
+	csvPath, err := s.svc.GetCSV(r.Context(), jobID.String())
+	if err != nil {
+		renderJSON(w, http.StatusNotFound, apiError{Code: 404, Message: err.Error()})
+		return
+	}
+
+	f, err := os.Open(csvPath)
+	if err != nil {
+		renderJSON(w, http.StatusInternalServerError, apiError{Code: 500, Message: err.Error()})
+		return
+	}
+	defer f.Close()
+
+	rows, err := csv.NewReader(f).ReadAll()
+	if err != nil || len(rows) < 2 {
+		renderJSON(w, http.StatusOK, jobStats{})
+		return
+	}
+
+	headers := rows[0]
+	completudeIdx, gradeIdx := -1, -1
+	for i, h := range headers {
+		switch h {
+		case "Completude":
+			completudeIdx = i
+		case "Qualificação":
+			gradeIdx = i
+		}
+	}
+
+	stats := jobStats{Total: len(rows) - 1}
+
+	for _, row := range rows[1:] {
+		if completudeIdx >= 0 && completudeIdx < len(row) {
+			switch row[completudeIdx] {
+			case string(gmaps.CompletudeFull):
+				stats.Completo++
+			case string(gmaps.CompletudeParcial):
+				stats.Parcial++
+			case string(gmaps.CompletudeNoPhone):
+				stats.SemTel++
+			}
+		}
+		if gradeIdx >= 0 && gradeIdx < len(row) {
+			switch row[gradeIdx] {
+			case string(gmaps.GradePremium):
+				stats.Premium++
+			case string(gmaps.GradeQualified):
+				stats.Qualificado++
+			case string(gmaps.GradeBasic):
+				stats.Basico++
+			case string(gmaps.GradeWeak):
+				stats.Fraco++
+			}
+		}
+	}
+
+	renderJSON(w, http.StatusOK, stats)
 }
 
 type apiError struct {
