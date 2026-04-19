@@ -547,8 +547,6 @@ func (s *Server) jobStatsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r = requestWithID(r)
-
 	jobID, ok := getIDFromRequest(r)
 	if !ok {
 		http.Error(w, "id inválido", http.StatusBadRequest)
