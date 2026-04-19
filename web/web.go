@@ -166,6 +166,8 @@ func (s *Server) Start(ctx context.Context) error {
 
 type formData struct {
 	Name     string
+	Nicho    string
+	Cidade   string
 	MaxTime  string
 	Keywords []string
 	Language string
@@ -213,6 +215,31 @@ func (f formData) KeywordsString() string {
 	return strings.Join(f.Keywords, "\n")
 }
 
+// slugify converte uma string em slug para nome de busca.
+// Ex: "São Paulo, SP" → "sao-paulo-sp"
+func slugify(s string) string {
+	replacer := strings.NewReplacer(
+		"ã", "a", "â", "a", "á", "a", "à", "a",
+		"ê", "e", "é", "e", "è", "e",
+		"î", "i", "í", "i",
+		"õ", "o", "ô", "o", "ó", "o",
+		"û", "u", "ú", "u", "ü", "u",
+		"ç", "c",
+		"Ã", "a", "Â", "a", "Á", "a",
+		"Ê", "e", "É", "e",
+		"Î", "i", "Í", "i",
+		"Õ", "o", "Ô", "o", "Ó", "o",
+		"Û", "u", "Ú", "u",
+		"Ç", "c",
+		",", "", ".", "", "/", "-", " ", "-",
+	)
+	s = replacer.Replace(strings.ToLower(s))
+	for strings.Contains(s, "--") {
+		s = strings.ReplaceAll(s, "--", "-")
+	}
+	return strings.Trim(s, "-")
+}
+
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -229,9 +256,11 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 
 	data := formData{
 		Name:     "",
+		Nicho:    "",
+		Cidade:   "",
 		MaxTime:  "10m",
 		Keywords: []string{},
-		Language: "en",
+		Language: "pt",
 		Zoom:     15,
 		FastMode: false,
 		Radius:   10000,
@@ -260,53 +289,48 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 
 	newJob := Job{
 		ID:     uuid.New().String(),
-		Name:   r.Form.Get("name"),
 		Date:   time.Now().UTC(),
 		Status: StatusPending,
 		Data:   JobData{},
 	}
 
 	maxTimeStr := r.Form.Get("maxtime")
-
 	maxTime, err := time.ParseDuration(maxTimeStr)
 	if err != nil {
-		http.Error(w, "invalid max time", http.StatusUnprocessableEntity)
-
+		http.Error(w, "tempo máximo inválido", http.StatusUnprocessableEntity)
 		return
 	}
-
 	if maxTime < time.Minute*3 {
-		http.Error(w, "max time must be more than 3m", http.StatusUnprocessableEntity)
-
+		http.Error(w, "tempo máximo deve ser maior que 3m", http.StatusUnprocessableEntity)
 		return
 	}
-
 	newJob.Data.MaxTime = maxTime
 
-	keywordsStr, ok := r.Form["keywords"]
-	if !ok {
-		http.Error(w, "missing keywords", http.StatusUnprocessableEntity)
+	nicho := strings.TrimSpace(r.Form.Get("nicho"))
+	cidade := strings.TrimSpace(r.Form.Get("cidade"))
 
+	if nicho == "" || cidade == "" {
+		http.Error(w, "tipo de negócio e cidade são obrigatórios", http.StatusUnprocessableEntity)
 		return
 	}
 
-	keywords := strings.Split(keywordsStr[0], "\n")
-	for _, k := range keywords {
-		k = strings.TrimSpace(k)
-		if k == "" {
-			continue
-		}
+	keyword := nicho + " em " + cidade
+	newJob.Data.Keywords = []string{keyword}
 
-		newJob.Data.Keywords = append(newJob.Data.Keywords, k)
+	name := strings.TrimSpace(r.Form.Get("name"))
+	if name == "" {
+		name = slugify(nicho) + "-" + slugify(cidade)
 	}
+	newJob.Name = name
 
 	newJob.Data.Lang = r.Form.Get("lang")
+	if newJob.Data.Lang == "" {
+		newJob.Data.Lang = "pt"
+	}
 
 	newJob.Data.Zoom, err = strconv.Atoi(r.Form.Get("zoom"))
 	if err != nil {
-		http.Error(w, "invalid zoom", http.StatusUnprocessableEntity)
-
-		return
+		newJob.Data.Zoom = 15
 	}
 
 	if r.Form.Get("fastmode") == "on" {
@@ -315,9 +339,7 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 
 	newJob.Data.Radius, err = strconv.Atoi(r.Form.Get("radius"))
 	if err != nil {
-		http.Error(w, "invalid radius", http.StatusUnprocessableEntity)
-
-		return
+		newJob.Data.Radius = 10000
 	}
 
 	newJob.Data.Lat = r.Form.Get("latitude")
@@ -325,21 +347,15 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 
 	newJob.Data.Depth, err = strconv.Atoi(r.Form.Get("depth"))
 	if err != nil {
-		http.Error(w, "invalid depth", http.StatusUnprocessableEntity)
-
-		return
+		newJob.Data.Depth = 10
 	}
 
 	newJob.Data.Email = r.Form.Get("email") == "on"
 
 	proxies := strings.Split(r.Form.Get("proxies"), "\n")
-	if len(proxies) > 0 {
-		for _, p := range proxies {
-			p = strings.TrimSpace(p)
-			if p == "" {
-				continue
-			}
-
+	for _, p := range proxies {
+		p = strings.TrimSpace(p)
+		if p != "" {
 			newJob.Data.Proxies = append(newJob.Data.Proxies, p)
 		}
 	}
