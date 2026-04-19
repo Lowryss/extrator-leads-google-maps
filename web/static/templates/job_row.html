@@ -15,7 +15,7 @@
        class="btn-sm btn-csv"
        onclick="event.stopPropagation()">↓ CSV</a>
     <button class="btn-sm btn-sheets"
-            onclick="exportToSheets(event, '{{.ID}}')">📊 Sheets</button>
+            onclick="exportToSheets(event, '{{.ID}}'); event.stopPropagation()">📊 Sheets</button>
     <button class="btn-sm btn-delete"
             hx-delete="/delete?id={{.ID}}"
             hx-target="closest .job-card"
