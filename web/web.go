@@ -218,6 +218,8 @@ func (f formData) KeywordsString() string {
 // slugify converte uma string em slug para nome de busca.
 // Ex: "São Paulo, SP" → "sao-paulo-sp"
 func slugify(s string) string {
+	// ToLower runs first so only lowercase replacement entries are needed.
+	s = strings.ToLower(s)
 	replacer := strings.NewReplacer(
 		"ã", "a", "â", "a", "á", "a", "à", "a",
 		"ê", "e", "é", "e", "è", "e",
@@ -225,15 +227,9 @@ func slugify(s string) string {
 		"õ", "o", "ô", "o", "ó", "o",
 		"û", "u", "ú", "u", "ü", "u",
 		"ç", "c",
-		"Ã", "a", "Â", "a", "Á", "a",
-		"Ê", "e", "É", "e",
-		"Î", "i", "Í", "i",
-		"Õ", "o", "Ô", "o", "Ó", "o",
-		"Û", "u", "Ú", "u",
-		"Ç", "c",
 		",", "", ".", "", "/", "-", " ", "-",
 	)
-	s = replacer.Replace(strings.ToLower(s))
+	s = replacer.Replace(s)
 	for strings.Contains(s, "--") {
 		s = strings.ReplaceAll(s, "--", "-")
 	}
@@ -294,6 +290,8 @@ func (s *Server) scrape(w http.ResponseWriter, r *http.Request) {
 		Data:   JobData{},
 	}
 
+	// maxtime is required and must be a valid duration — we cannot safely default it.
+	// zoom, radius, and depth use graceful fallbacks because their defaults are well-known.
 	maxTimeStr := r.Form.Get("maxtime")
 	maxTime, err := time.ParseDuration(maxTimeStr)
 	if err != nil {
