@@ -1,4 +1,4 @@
-<div class="job-card" onclick="loadStats('{{.ID}}')">
+<div class="job-card" onclick="loadStats('{{.ID}}', this)">
   <div class="job-card-name" title="{{.Name}}">{{.Name}}</div>
   <div class="job-card-meta">
     <span class="job-card-date">{{.Date.Format "02/01 15:04"}}</span>

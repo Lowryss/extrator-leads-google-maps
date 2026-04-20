@@ -29,8 +29,9 @@ type LeadScore struct {
 }
 
 // CalculateLeadScore calcula o LeadScore de um Entry.
-// Regra de bloqueio: se Phone estiver vazio, Grade é sempre GradeWeak
-// independente de qualquer outra pontuação.
+// Regras de bloqueio:
+//   - Sem telefone → FRACO forçado (sem score)
+//   - Sem site → máximo BÁSICO (negócios B2B precisam ter presença digital)
 func CalculateLeadScore(e *Entry) LeadScore {
 	ls := LeadScore{}
 
@@ -51,42 +52,60 @@ func CalculateLeadScore(e *Entry) LeadScore {
 
 	score := 0
 
-	// Fotos (max +30)
-	if len(e.Images) > 5 {
+	// Volume de avaliações — proxy de porte do negócio (max +25)
+	switch {
+	case e.ReviewCount >= 200:
+		score += 25
+	case e.ReviewCount >= 50:
 		score += 15
+	case e.ReviewCount >= 20:
+		score += 8
+	}
+
+	// Faixa de preço — indica ticket médio do estabelecimento (max +15)
+	switch {
+	case strings.Contains(e.PriceRange, "$$$$") || strings.Contains(e.PriceRange, "$$$"):
+		score += 15
+	case strings.Contains(e.PriceRange, "$$"):
+		score += 8
+	}
+
+	// Fotos (max +20)
+	if len(e.Images) > 5 {
+		score += 10
 		if len(e.Images) > 20 {
-			score += 15
+			score += 10
 		}
 	}
 
-	// Avaliação (max +20)
+	// Avaliação média (max +15)
 	if e.ReviewRating >= 4.0 {
-		score += 20
-	}
-
-	// Avaliações recentes (max +15)
-	if hasRecentReviews(e.UserReviews) {
 		score += 15
 	}
 
-	// Sentimento positivo nos comentários (max +10)
+	// Avaliações recentes (max +10)
+	if hasRecentReviews(e.UserReviews) {
+		score += 10
+	}
+
+	// Sentimento positivo nos comentários (max +5)
 	if hasPositiveSentiment(e.UserReviews) {
-		score += 10
+		score += 5
 	}
 
-	// Horários preenchidos (max +10)
+	// Horários preenchidos (max +5)
 	if len(e.OpenHours) > 0 {
-		score += 10
+		score += 5
 	}
 
-	// Descrição do negócio (max +5)
+	// Descrição do negócio (max +3)
 	if e.Description != "" {
-		score += 5
+		score += 3
 	}
 
-	// Popular times disponível (max +5)
+	// Popular times disponível (max +3)
 	if len(e.PopularTimes) > 0 {
-		score += 5
+		score += 3
 	}
 
 	// Tem site (max +5)
@@ -94,13 +113,13 @@ func CalculateLeadScore(e *Entry) LeadScore {
 		score += 5
 	}
 
-	// Tem endereço (max +5)
+	// Tem endereço (max +3)
 	if e.Address != "" {
-		score += 5
+		score += 3
 	}
 
-	// Tem telefone — já confirmado acima (max +5)
-	score += 5
+	// Tem telefone — já confirmado acima (max +3)
+	score += 3
 
 	if score > 100 {
 		score = 100
@@ -108,12 +127,24 @@ func CalculateLeadScore(e *Entry) LeadScore {
 
 	ls.Score = score
 
+	// Sem site: teto em BÁSICO — negócios sem presença digital raramente
+	// têm budget para serviços B2B de médio/alto valor.
+	if e.WebSite == "" {
+		switch {
+		case score >= 40:
+			ls.Grade = GradeBasic
+		default:
+			ls.Grade = GradeWeak
+		}
+		return ls
+	}
+
 	switch {
-	case score >= 80:
+	case score >= 75:
 		ls.Grade = GradePremium
-	case score >= 60:
+	case score >= 50:
 		ls.Grade = GradeQualified
-	case score >= 40:
+	case score >= 30:
 		ls.Grade = GradeBasic
 	default:
 		ls.Grade = GradeWeak

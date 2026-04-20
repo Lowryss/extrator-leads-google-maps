@@ -1,0 +1,18 @@
+services:
+  extrator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - extrator_data:/data
+    environment:
+      - PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+      - PLAYWRIGHT_DRIVER_PATH=/opt
+    command: ["--web", "--addr", ":8080", "--data-folder", "/data"]
+    shm_size: '1gb'
+
+volumes:
+  extrator_data:

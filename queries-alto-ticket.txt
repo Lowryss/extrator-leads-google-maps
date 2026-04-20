@@ -1,0 +1,69 @@
+# =============================================================
+# QUERIES DE ALTO TICKET — negócios com budget para serviços 1-2K+
+# Substitua "São Paulo" pela cidade/região alvo.
+# Use uma linha por busca. Remova o '#' para ativar.
+# =============================================================
+
+# ── SAÚDE & ESTÉTICA ──────────────────────────────────────────
+clínica odontológica em São Paulo
+clínica médica em São Paulo
+clínica de estética avançada em São Paulo
+clínica de cirurgia plástica em São Paulo
+clínica de ortopedia em São Paulo
+clínica veterinária em São Paulo
+hospital veterinário em São Paulo
+laboratório de análises clínicas em São Paulo
+clínica de fisioterapia em São Paulo
+psicólogo clínico em São Paulo
+
+# ── JURÍDICO & FINANCEIRO ─────────────────────────────────────
+escritório de advocacia em São Paulo
+escritório contábil em São Paulo
+assessoria financeira em São Paulo
+corretora de seguros em São Paulo
+consultoria tributária em São Paulo
+despachante aduaneiro em São Paulo
+
+# ── CONSTRUÇÃO & IMÓVEIS ──────────────────────────────────────
+construtora em São Paulo
+incorporadora em São Paulo
+imobiliária em São Paulo
+empresa de reformas em São Paulo
+arquitetura e interiores em São Paulo
+engenharia civil em São Paulo
+empresa de instalações elétricas em São Paulo
+empresa de climatização e ar condicionado em São Paulo
+
+# ── EDUCAÇÃO ─────────────────────────────────────────────────
+escola de idiomas em São Paulo
+escola técnica em São Paulo
+faculdade privada em São Paulo
+curso profissionalizante em São Paulo
+escola de música em São Paulo
+
+# ── TECNOLOGIA & SERVIÇOS ────────────────────────────────────
+empresa de TI em São Paulo
+provedor de internet em São Paulo
+empresa de segurança eletrônica em São Paulo
+assistência técnica especializada em São Paulo
+empresa de automação comercial em São Paulo
+
+# ── GASTRONOMIA & HOSPITALIDADE (alto padrão) ────────────────
+restaurante fino em São Paulo
+buffet de eventos em São Paulo
+hotel boutique em São Paulo
+pousada em São Paulo
+catering corporativo em São Paulo
+
+# ── BEM-ESTAR & FITNESS ──────────────────────────────────────
+academia premium em São Paulo
+studio de pilates em São Paulo
+spa em São Paulo
+clínica de nutrição em São Paulo
+
+# ── VAREJO & DISTRIBUIÇÃO (médio/grande porte) ───────────────
+distribuidora de alimentos em São Paulo
+atacadista em São Paulo
+revendedora de veículos em São Paulo
+concessionária em São Paulo
+loja de móveis planejados em São Paulo

@@ -1,0 +1,236 @@
+{{define "map.html"}}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa — {{.Keyword}}</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+
+        .map-topbar {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+            background: var(--navbar-bg, #171717); color: #fff;
+            display: flex; align-items: center; gap: 1rem;
+            padding: 0 1.25rem; height: 52px; box-shadow: 0 2px 6px rgba(0,0,0,.4);
+            font-size: 0.875rem;
+        }
+        .map-topbar a { color: #aaa; text-decoration: none; }
+        .map-topbar a:hover { color: #fff; }
+        .map-topbar .keyword { font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .map-topbar .badge { padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+        .badge-premium   { background: #f5a623; color: #000; }
+        .badge-qualificado { background: #0070f3; color: #fff; }
+        .badge-basico    { background: #888; color: #fff; }
+        .badge-fraco     { background: #ee0000; color: #fff; }
+        .badge-total     { background: #333; color: #fff; }
+
+        .grade-toggle {
+            padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.72rem;
+            font-weight: 700; cursor: pointer; border: 2px solid transparent;
+            transition: opacity 0.15s; user-select: none;
+        }
+        .grade-toggle.off { opacity: 0.3; }
+        .toggle-leads-link {
+            padding: 0.2rem 0.7rem; border-radius: 6px; font-size: 0.75rem;
+            font-weight: 600; background: #0070f3; color: #fff;
+            text-decoration: none; white-space: nowrap;
+        }
+
+        #map { position: fixed; top: 52px; left: 0; right: 320px; bottom: 0; }
+
+        #sidebar {
+            position: fixed; top: 52px; right: 0; bottom: 0; width: 320px;
+            background: var(--bg-secondary, #fafafa); border-left: 1px solid var(--border-color, #e5e7eb);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        #sidebar-search {
+            padding: 0.75rem; border-bottom: 1px solid var(--border-color, #e5e7eb);
+        }
+        #sidebar-search input {
+            width: 100%; box-sizing: border-box;
+            border: 1px solid var(--border-color, #e5e7eb); border-radius: 6px;
+            padding: 0.45rem 0.75rem; font-size: 0.85rem;
+            background: var(--bg-primary, #fff); color: var(--text-primary, #111);
+        }
+        #sidebar-list { flex: 1; overflow-y: auto; }
+
+        .lead-item {
+            padding: 0.65rem 0.85rem;
+            border-bottom: 1px solid var(--border-color, #e5e7eb);
+            cursor: pointer; transition: background 0.1s;
+        }
+        .lead-item:hover { background: var(--bg-primary, #fff); }
+        .lead-item .lead-name { font-weight: 600; font-size: 0.85rem; color: var(--text-primary, #111); margin-bottom: 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .lead-item .lead-meta { font-size: 0.75rem; color: var(--text-secondary, #666); display: flex; align-items: center; gap: 0.5rem; }
+        .lead-item .grade-dot {
+            width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+        }
+
+        /* Leaflet popup overrides */
+        .leaflet-popup-content { font-size: 0.82rem; min-width: 200px; max-width: 280px; }
+        .popup-name { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.4rem; }
+        .popup-badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; margin-bottom: 0.5rem; }
+        .popup-row { margin-bottom: 0.25rem; color: #444; }
+        .popup-row strong { color: #111; }
+        .popup-link { display: inline-block; margin-top: 0.5rem; color: #0070f3; text-decoration: none; font-size: 0.8rem; }
+        .popup-link:hover { text-decoration: underline; }
+
+        @media (max-width: 700px) {
+            #map { right: 0; bottom: 240px; }
+            #sidebar { top: auto; bottom: 0; left: 0; right: 0; width: auto; height: 240px; border-left: none; border-top: 1px solid var(--border-color, #e5e7eb); }
+        }
+    </style>
+</head>
+<body>
+    <!-- Top bar -->
+    <div class="map-topbar">
+        <a href="/admin/jobs">&larr; Voltar</a>
+        <span class="keyword">{{.Keyword}}</span>
+        <span class="badge badge-total" id="cnt-total">{{.Total}} leads</span>
+        <!-- Grade toggles -->
+        <span class="grade-toggle badge-premium"    data-grade="PREMIUM"     title="Mostrar/ocultar PREMIUM">PREMIUM <span id="cnt-premium">0</span></span>
+        <span class="grade-toggle badge-qualificado" data-grade="QUALIFICADO" title="Mostrar/ocultar QUALIFICADO">QUALIF. <span id="cnt-qualificado">0</span></span>
+        <span class="grade-toggle badge-basico"     data-grade="BÁSICO"      title="Mostrar/ocultar BÁSICO">BÁSICO <span id="cnt-basico">0</span></span>
+        <span class="grade-toggle badge-fraco"      data-grade="FRACO"       title="Mostrar/ocultar FRACO">FRACO <span id="cnt-fraco">0</span></span>
+        <a href="/admin/jobs/{{.JobID}}/leads" class="toggle-leads-link">Ver Tabela</a>
+    </div>
+
+    <div id="map"></div>
+
+    <!-- Sidebar -->
+    <div id="sidebar">
+        <div id="sidebar-search">
+            <input id="search-input" type="search" placeholder="Buscar lead..." />
+        </div>
+        <div id="sidebar-list"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+    (() => {
+        const leads = {{.LeadsJSON}};
+
+        const GRADE_COLOR = {
+            'PREMIUM':     '#f5a623',
+            'QUALIFICADO': '#0070f3',
+            'BÁSICO':      '#888888',
+            'FRACO':       '#ee0000',
+        };
+
+        function gradeColor(grade) { return GRADE_COLOR[grade] || '#888888'; }
+
+        function circleMarker(lead) {
+            return L.circleMarker([lead.lat, lead.lon], {
+                radius: 8, color: '#fff', weight: 1.5,
+                fillColor: gradeColor(lead.grade), fillOpacity: 0.9,
+            });
+        }
+
+        function popupHTML(lead) {
+            const color  = gradeColor(lead.grade);
+            const stars  = lead.rating > 0 ? `⭐ ${lead.rating.toFixed(1)} (${lead.reviews})` : '—';
+            const waHref = lead.phone ? `https://wa.me/55${lead.phone.replace(/\D/g,'')}` : null;
+            const waBtn  = waHref ? `<a href="${waHref}" target="_blank" rel="noopener" style="color:#25d366;font-weight:600;">💬 WhatsApp</a>` : '';
+            const site   = lead.website ? `<a href="${lead.website}" target="_blank" rel="noopener">${lead.website.replace(/^https?:\/\//,'')}</a>` : '—';
+            const gmLink = lead.link ? `<a class="popup-link" href="${lead.link}" target="_blank" rel="noopener">Ver no Google Maps &rarr;</a>` : '';
+            return `
+                <div class="popup-name">${lead.title}</div>
+                <span class="popup-badge" style="background:${color};color:${lead.grade==='PREMIUM'?'#000':'#fff'}">${lead.grade} · ${lead.score}pts</span>
+                <div class="popup-row"><strong>Categoria:</strong> ${lead.category || '—'}</div>
+                <div class="popup-row"><strong>Avaliação:</strong> ${stars}</div>
+                <div class="popup-row"><strong>Telefone:</strong> ${lead.phone || '—'} ${waBtn}</div>
+                <div class="popup-row"><strong>E-mail:</strong> ${lead.email || '—'}</div>
+                <div class="popup-row"><strong>Site:</strong> ${site}</div>
+                ${gmLink}`;
+        }
+
+        const map = L.map('map', { zoomControl: true }).setView([-15.8, -47.9], 5);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+            maxZoom: 19,
+        }).addTo(map);
+
+        const markers = [];
+        const bounds  = [];
+        const counts  = { PREMIUM: 0, QUALIFICADO: 0, 'BÁSICO': 0, FRACO: 0 };
+        const visibleGrades = new Set(['PREMIUM','QUALIFICADO','BÁSICO','FRACO']);
+
+        for (const lead of leads) {
+            const m = circleMarker(lead).bindPopup(popupHTML(lead), { maxWidth: 300 });
+            m.addTo(map);
+            markers.push({ marker: m, lead, visible: true });
+            bounds.push([lead.lat, lead.lon]);
+            if (counts[lead.grade] !== undefined) counts[lead.grade]++;
+        }
+
+        if (bounds.length > 0) map.fitBounds(bounds, { padding: [40, 40] });
+
+        document.getElementById('cnt-premium').textContent     = counts['PREMIUM'];
+        document.getElementById('cnt-qualificado').textContent = counts['QUALIFICADO'];
+        document.getElementById('cnt-basico').textContent      = counts['BÁSICO'];
+        document.getElementById('cnt-fraco').textContent       = counts['FRACO'];
+
+        // Grade toggle logic
+        document.querySelectorAll('.grade-toggle').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const grade = btn.dataset.grade;
+                if (visibleGrades.has(grade)) {
+                    visibleGrades.delete(grade);
+                    btn.classList.add('off');
+                } else {
+                    visibleGrades.add(grade);
+                    btn.classList.remove('off');
+                }
+                applyVisibility();
+            });
+        });
+
+        function applyVisibility() {
+            const q = (document.getElementById('search-input').value || '').toLowerCase();
+            for (const item of markers) {
+                const gradeOk  = visibleGrades.has(item.lead.grade);
+                const searchOk = !q ||
+                    item.lead.title.toLowerCase().includes(q) ||
+                    (item.lead.category || '').toLowerCase().includes(q) ||
+                    (item.lead.phone    || '').includes(q);
+                const show = gradeOk && searchOk;
+                if (show && !map.hasLayer(item.marker)) item.marker.addTo(map);
+                if (!show && map.hasLayer(item.marker))  map.removeLayer(item.marker);
+                item.visible = show;
+            }
+            renderList();
+        }
+
+        // Sidebar list
+        const list = document.getElementById('sidebar-list');
+
+        function renderList() {
+            list.innerHTML = '';
+            for (const item of markers) {
+                if (!item.visible) continue;
+                const div = document.createElement('div');
+                div.className = 'lead-item';
+                div.innerHTML = `
+                    <div class="lead-name">${item.lead.title}</div>
+                    <div class="lead-meta">
+                        <span class="grade-dot" style="background:${gradeColor(item.lead.grade)}"></span>
+                        ${item.lead.grade} · ${item.lead.category || '—'} · ⭐ ${item.lead.rating > 0 ? item.lead.rating.toFixed(1) : '—'}
+                    </div>`;
+                div.addEventListener('click', () => {
+                    map.setView([item.lead.lat, item.lead.lon], 16);
+                    item.marker.openPopup();
+                });
+                list.appendChild(div);
+            }
+        }
+
+        renderList();
+
+        document.getElementById('search-input').addEventListener('input', applyVisibility);
+    })();
+    </script>
+</body>
+</html>
+{{end}}

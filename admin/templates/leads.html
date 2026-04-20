@@ -1,0 +1,359 @@
+{{define "leads.html"}}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    {{template "head"}}
+    <title>Leads — {{.Keyword}}</title>
+    <style>
+        .leads-toolbar {
+            display: flex; flex-wrap: wrap; gap: 0.75rem;
+            align-items: center; margin-bottom: 1.25rem;
+        }
+        .leads-toolbar input[type=search] {
+            flex: 1; min-width: 200px;
+            border: 1px solid var(--border-color); border-radius: 6px;
+            padding: 0.45rem 0.75rem; font-size: 0.875rem;
+            background: var(--bg-card); color: var(--text-primary);
+        }
+        .grade-pills { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+        .grade-pill {
+            padding: 0.3rem 0.75rem; border-radius: 999px;
+            font-size: 0.78rem; font-weight: 600; cursor: pointer;
+            border: 2px solid transparent; transition: opacity 0.15s, border-color 0.15s;
+            user-select: none;
+        }
+        .grade-pill.active  { border-color: #000; opacity: 1; }
+        .grade-pill.inactive { opacity: 0.45; }
+        .pill-all        { background: #333; color: #fff; }
+        .pill-premium    { background: #f5a623; color: #000; }
+        .pill-qualificado{ background: #0070f3; color: #fff; }
+        .pill-basico     { background: #888;    color: #fff; }
+        .pill-fraco      { background: #ee0000; color: #fff; }
+
+        .export-btn {
+            padding: 0.4rem 1rem; border-radius: 6px; font-size: 0.82rem;
+            font-weight: 600; cursor: pointer; border: none;
+            background: #171717; color: #fff; white-space: nowrap;
+        }
+        .export-btn:hover { background: #333; }
+
+        .leads-count {
+            font-size: 0.82rem; color: var(--text-secondary);
+            white-space: nowrap;
+        }
+
+        .leads-table-wrap { overflow-x: auto; }
+        table.leads-tbl {
+            width: 100%; border-collapse: collapse; font-size: 0.83rem;
+        }
+        table.leads-tbl thead th {
+            padding: 0.6rem 0.75rem; font-weight: 600; color: var(--text-secondary);
+            text-align: left; border-bottom: 2px solid var(--border-color);
+            white-space: nowrap; background: var(--bg-card);
+            position: sticky; top: 0; z-index: 1;
+        }
+        table.leads-tbl tbody tr {
+            border-bottom: 1px solid var(--border-color);
+            transition: background 0.1s;
+        }
+        table.leads-tbl tbody tr:hover { background: var(--bg-primary); }
+        table.leads-tbl td {
+            padding: 0.6rem 0.75rem; vertical-align: middle;
+            color: var(--text-primary);
+        }
+
+        .grade-badge {
+            display: inline-block; padding: 0.2rem 0.55rem;
+            border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+            white-space: nowrap;
+        }
+        .badge-premium    { background: #f5a623; color: #000; }
+        .badge-qualificado{ background: #0070f3; color: #fff; }
+        .badge-basico     { background: #888;    color: #fff; }
+        .badge-fraco      { background: #ee0000; color: #fff; }
+
+        .stars { color: #f5a623; font-size: 0.8rem; }
+
+        .icon-btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 28px; height: 28px; border-radius: 6px; border: none;
+            cursor: pointer; font-size: 0.85rem; text-decoration: none;
+            transition: background 0.1s;
+        }
+        .btn-whatsapp { background: #25d366; color: #fff; }
+        .btn-whatsapp:hover { background: #1da851; }
+        .btn-copy { background: var(--bg-primary); color: var(--text-secondary); border: 1px solid var(--border-color); }
+        .btn-copy:hover { background: var(--border-color); }
+        .btn-maps { background: #e8f0fe; color: #1a73e8; }
+        .btn-maps:hover { background: #d2e3fc; }
+        .btn-site { background: #f0fdf4; color: #16a34a; }
+        .btn-site:hover { background: #dcfce7; }
+
+        .cell-name { font-weight: 600; max-width: 200px; }
+        .cell-name small { font-weight: 400; color: var(--text-secondary); display: block; font-size: 0.75rem; }
+        .cell-phone { white-space: nowrap; }
+        .cell-actions { white-space: nowrap; }
+        .cell-actions > * + * { margin-left: 4px; }
+
+        .no-results { text-align: center; padding: 3rem; color: var(--text-secondary); }
+
+        .toast {
+            position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 9999;
+            background: #171717; color: #fff; padding: 0.6rem 1.1rem;
+            border-radius: 8px; font-size: 0.85rem; opacity: 0;
+            transition: opacity 0.25s; pointer-events: none;
+        }
+        .toast.show { opacity: 1; }
+    </style>
+</head>
+<body>
+    {{template "navbar" .}}
+    <main class="container">
+        <div class="page-header" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
+            <div>
+                <h1 style="margin-bottom:0.1rem;">Leads</h1>
+                <p style="margin:0; color:var(--text-secondary); font-size:0.875rem;">{{.Keyword}}</p>
+            </div>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <a href="/admin/jobs/{{.JobID}}/map" style="padding:0.4rem 0.9rem; border-radius:6px; border:1px solid #f5a623; color:#f5a623; text-decoration:none; font-size:0.82rem; font-weight:600;">Ver Mapa</a>
+                <a href="/admin/jobs/{{.JobID}}/download" style="padding:0.4rem 0.9rem; border-radius:6px; border:1px solid var(--accent,#0070f3); color:var(--accent,#0070f3); text-decoration:none; font-size:0.82rem; font-weight:600;">Download JSON</a>
+                <a href="/admin/jobs" style="padding:0.4rem 0.9rem; border-radius:6px; border:1px solid var(--border-color); color:var(--text-secondary); text-decoration:none; font-size:0.82rem;">← Jobs</a>
+            </div>
+        </div>
+
+        <!-- Stats cards -->
+        <div class="stats-grid" style="margin-bottom:1.25rem;">
+            <div class="stat-card">
+                <div class="label">Total</div>
+                <div class="value">{{.Total}}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">PREMIUM</div>
+                <div class="value warning">{{.CountPremium}}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">QUALIFICADO</div>
+                <div class="value" style="color:#0070f3;">{{.CountQualificado}}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">BÁSICO</div>
+                <div class="value" style="color:#888;">{{.CountBasico}}</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">FRACO</div>
+                <div class="value danger">{{.CountFraco}}</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <!-- Toolbar -->
+            <div style="padding:1rem 1.25rem; border-bottom:1px solid var(--border-color);">
+                <div class="leads-toolbar">
+                    <div class="grade-pills">
+                        <span class="grade-pill pill-all active" data-grade="all">Todos ({{.Total}})</span>
+                        <span class="grade-pill pill-premium" data-grade="PREMIUM">PREMIUM ({{.CountPremium}})</span>
+                        <span class="grade-pill pill-qualificado" data-grade="QUALIFICADO">QUALIFICADO ({{.CountQualificado}})</span>
+                        <span class="grade-pill pill-basico" data-grade="BÁSICO">BÁSICO ({{.CountBasico}})</span>
+                        <span class="grade-pill pill-fraco" data-grade="FRACO">FRACO ({{.CountFraco}})</span>
+                    </div>
+                    <input type="search" id="lead-search" placeholder="Buscar por nome, cidade, categoria..." />
+                    <span class="leads-count" id="visible-count"></span>
+                    <button class="export-btn" id="export-csv">⬇ Exportar CSV</button>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="leads-table-wrap">
+                <table class="leads-tbl">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Qualificação</th>
+                            <th>Nome</th>
+                            <th>Avaliação</th>
+                            <th>Telefone</th>
+                            <th>E-mail</th>
+                            <th>Site</th>
+                            <th>Cidade</th>
+                            <th>Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leads-tbody"></tbody>
+                </table>
+                <div class="no-results" id="no-results" style="display:none;">Nenhum lead encontrado para este filtro.</div>
+            </div>
+        </div>
+    </main>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+    (() => {
+        const leads = {{.LeadsJSON}};
+
+        const GRADE_CLASS = {
+            'PREMIUM':     'badge-premium',
+            'QUALIFICADO': 'badge-qualificado',
+            'BÁSICO':      'badge-basico',
+            'FRACO':       'badge-fraco',
+        };
+
+        // ── WhatsApp link ─────────────────────────────────────────────────
+        function whatsappHref(phone) {
+            const digits = phone.replace(/\D/g, '');
+            const num = digits.startsWith('55') ? digits : '55' + digits;
+            return 'https://wa.me/' + num;
+        }
+
+        // ── Stars ─────────────────────────────────────────────────────────
+        function starsHTML(rating) {
+            if (!rating) return '—';
+            const full = Math.round(rating);
+            return '<span class="stars">' + '★'.repeat(full) + '☆'.repeat(5 - full) + '</span> ' + rating.toFixed(1);
+        }
+
+        // ── Build table rows ──────────────────────────────────────────────
+        const tbody = document.getElementById('leads-tbody');
+        const noResults = document.getElementById('no-results');
+        const visibleCount = document.getElementById('visible-count');
+
+        function renderRows(filtered) {
+            tbody.innerHTML = '';
+            if (filtered.length === 0) {
+                noResults.style.display = '';
+                visibleCount.textContent = '0 leads';
+                return;
+            }
+            noResults.style.display = 'none';
+            visibleCount.textContent = filtered.length + ' leads';
+
+            filtered.forEach((l, idx) => {
+                const tr = document.createElement('tr');
+                const badgeCls = GRADE_CLASS[l.grade] || 'badge-fraco';
+
+                const siteBtn = l.website
+                    ? `<a class="icon-btn btn-site" href="${l.website}" target="_blank" rel="noopener" title="Abrir site">🌐</a>`
+                    : '';
+
+                const waBtn = l.phone
+                    ? `<a class="icon-btn btn-whatsapp" href="${whatsappHref(l.phone)}" target="_blank" rel="noopener" title="WhatsApp">💬</a>`
+                    : '';
+
+                const mapsBtn = l.link
+                    ? `<a class="icon-btn btn-maps" href="${l.link}" target="_blank" rel="noopener" title="Google Maps">📍</a>`
+                    : '';
+
+                const copyPhone = l.phone
+                    ? `<button class="icon-btn btn-copy" onclick="copyText('${l.phone.replace(/'/g,"\\'")}', this)" title="Copiar telefone">📋</button>`
+                    : '';
+
+                const copyEmail = l.email
+                    ? `<button class="icon-btn btn-copy" onclick="copyText('${l.email.replace(/'/g,"\\'")}', this)" title="Copiar e-mail">📋</button>`
+                    : '';
+
+                tr.innerHTML = `
+                    <td style="color:var(--text-secondary);">${idx + 1}</td>
+                    <td>
+                        <span class="grade-badge ${badgeCls}">${l.grade}</span>
+                        <div style="font-size:0.7rem;color:var(--text-secondary);margin-top:2px;">${l.score} pts</div>
+                    </td>
+                    <td class="cell-name">
+                        ${l.title}
+                        <small>${l.category || ''}</small>
+                    </td>
+                    <td>${starsHTML(l.rating)}<br><span style="font-size:0.72rem;color:var(--text-secondary);">${l.reviews} avaliações</span></td>
+                    <td class="cell-phone">${l.phone || '—'} ${copyPhone} ${waBtn}</td>
+                    <td>${l.email
+                        ? `<span style="font-size:0.8rem;">${l.email}</span> ${copyEmail}`
+                        : '—'}</td>
+                    <td>${l.website
+                        ? `<span style="font-size:0.78rem;max-width:140px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;" title="${l.website}">${l.website.replace(/^https?:\/\//,'')}</span> ${siteBtn}`
+                        : '—'}</td>
+                    <td style="color:var(--text-secondary);font-size:0.82rem;">${l.city || '—'}</td>
+                    <td class="cell-actions">${mapsBtn}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // ── Filter state ──────────────────────────────────────────────────
+        let activeGrade = 'all';
+        let searchQuery  = '';
+
+        function applyFilters() {
+            return leads.filter(l => {
+                const gradeOk = activeGrade === 'all' || l.grade === activeGrade;
+                const q = searchQuery.toLowerCase();
+                const textOk = !q ||
+                    (l.title   || '').toLowerCase().includes(q) ||
+                    (l.city    || '').toLowerCase().includes(q) ||
+                    (l.category|| '').toLowerCase().includes(q) ||
+                    (l.phone   || '').includes(q) ||
+                    (l.email   || '').toLowerCase().includes(q);
+                return gradeOk && textOk;
+            });
+        }
+
+        function refresh() { renderRows(applyFilters()); }
+
+        // Grade pill clicks
+        document.querySelectorAll('.grade-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                document.querySelectorAll('.grade-pill').forEach(p => {
+                    p.classList.remove('active');
+                    p.classList.add('inactive');
+                });
+                pill.classList.add('active');
+                pill.classList.remove('inactive');
+                activeGrade = pill.dataset.grade;
+                refresh();
+            });
+        });
+
+        // Search
+        document.getElementById('lead-search').addEventListener('input', function() {
+            searchQuery = this.value;
+            refresh();
+        });
+
+        // ── Copy to clipboard ─────────────────────────────────────────────
+        window.copyText = function(text, btn) {
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('Copiado: ' + text);
+            });
+        };
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 2000);
+        }
+
+        // ── CSV export ────────────────────────────────────────────────────
+        document.getElementById('export-csv').addEventListener('click', () => {
+            const rows = applyFilters();
+            const header = ['Nome','Categoria','Qualificação','Pontuação','Avaliação','Avaliações','Telefone','Email','Site','Endereço','Cidade','Link Google Maps'];
+            const csv = [header, ...rows.map(l => [
+                l.title, l.category, l.grade, l.score,
+                l.rating, l.reviews, l.phone, l.email,
+                l.website, l.address, l.city, l.link
+            ].map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"'))].map(r => r.join(',')).join('\r\n');
+
+            const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            const grade = activeGrade === 'all' ? 'todos' : activeGrade.toLowerCase();
+            a.download = 'leads-' + grade + '-{{.JobID}}.csv';
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showToast('CSV exportado (' + rows.length + ' leads)');
+        });
+
+        // Initial render
+        refresh();
+    })();
+    </script>
+</body>
+</html>
+{{end}}

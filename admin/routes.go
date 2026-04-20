@@ -43,6 +43,8 @@ func Routes(r chi.Router, appState *AppState, riverUIHandler http.Handler) {
 			r.Post("/api-keys/revoke", RevokeAPIKeyHandler(appState))
 			r.Get("/jobs", JobsPageHandler(appState))
 			r.Get("/jobs/{job_id}/download", DownloadJobResultsHandler(appState))
+			r.Get("/jobs/{job_id}/map", MapJobResultsHandler(appState))
+			r.Get("/jobs/{job_id}/leads", LeadsTableHandler(appState))
 			r.Post("/jobs/{job_id}/delete", DeleteJobHandler(appState))
 			r.Post("/jobs/delete", BatchDeleteJobsHandler(appState))
 			r.Post("/jobs/delete-filtered", DeleteAllFilteredJobsHandler(appState))

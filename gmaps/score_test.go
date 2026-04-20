@@ -54,6 +54,7 @@ func TestCalculateLeadScore_Qualificado(t *testing.T) {
 		WebSite:      "https://example.com",
 		Address:      "Av. Principal, 1",
 		ReviewRating: 4.2,
+		ReviewCount:  30,
 		Images:       make([]gmaps.Image, 8),
 		OpenHours:    map[string][]string{"Monday": {"09:00-18:00"}},
 		UserReviews: []gmaps.Review{
@@ -65,8 +66,8 @@ func TestCalculateLeadScore_Qualificado(t *testing.T) {
 	ls := gmaps.CalculateLeadScore(e)
 
 	require.Equal(t, gmaps.CompletudeFull, ls.Completude)
-	require.GreaterOrEqual(t, ls.Score, 60)
-	require.Less(t, ls.Score, 80)
+	require.GreaterOrEqual(t, ls.Score, 50)
+	require.Less(t, ls.Score, 75)
 	require.Equal(t, gmaps.GradeQualified, ls.Grade)
 }
 
@@ -84,17 +85,20 @@ func TestCalculateLeadScore_Fraco_PontuacaoBaixa(t *testing.T) {
 }
 
 func TestCalculateLeadScore_Basico(t *testing.T) {
+	// Negócio sem site: teto é BÁSICO. Precisa de volume mínimo de avaliações
+	// para atingir os 40 pts necessários para o grade BÁSICO sem site.
 	e := &gmaps.Entry{
 		Phone:        "(21) 5555-6666",
 		Address:      "Rua B, 200",
 		ReviewRating: 4.1,
+		ReviewCount:  50,
 		OpenHours:    map[string][]string{"Tuesday": {"10:00-19:00"}},
 	}
 
 	ls := gmaps.CalculateLeadScore(e)
 
 	require.GreaterOrEqual(t, ls.Score, 40)
-	require.Less(t, ls.Score, 60)
+	require.Less(t, ls.Score, 75)
 	require.Equal(t, gmaps.GradeBasic, ls.Grade)
 }
 

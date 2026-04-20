@@ -6,7 +6,7 @@
   <title>Extrator de Leads — Google Maps</title>
   <link rel="stylesheet" href="/static/css/main.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.6/htmx.min.js"
-          integrity="sha384-FhXw7b6AlE/jyjlZH5iHa/tTe9EpJ1Y55RjS/4UowKFbIt13moFARSmCUKj30F8"
+          integrity="sha384-FhXw7b6AlE/jyjlZH5iHa/tTe9EpJ1Y55RjcgPbjeWMskSxZt1v9qkxLJWNJaGni"
           crossorigin="anonymous"></script>
 </head>
 <body>
@@ -63,64 +63,51 @@
           <summary>Configurações avançadas</summary>
 
           <div class="form-group" style="margin-top:10px">
-            <label for="lang">Idioma</label>
-            <input type="text" id="lang" name="lang" value="{{.Language}}"
-                   maxlength="2" placeholder="pt" pattern="[a-zA-Z]{2}"
-                   title="Código de idioma ISO 639-1 com 2 letras">
+            <label for="lang">Idioma dos resultados</label>
+            <select id="lang" name="lang">
+              <option value="pt" {{if eq .Language "pt"}}selected{{end}}>Português (pt)</option>
+              <option value="en" {{if eq .Language "en"}}selected{{end}}>Inglês (en)</option>
+              <option value="es" {{if eq .Language "es"}}selected{{end}}>Espanhol (es)</option>
+            </select>
+            <small class="field-hint">Define o idioma em que o Google Maps retorna os dados.</small>
           </div>
 
           <div class="form-group">
-            <label for="zoom">Zoom do mapa</label>
-            <input type="number" id="zoom" name="zoom" value="{{.Zoom}}" min="1" max="21">
+            <label for="depth">Quantidade de resultados</label>
+            <input type="number" id="depth" name="depth" value="{{.Depth}}" min="1" max="40">
+            <small class="field-hint">Quantas vezes o scraper rola a lista de resultados. Mais alto = mais leads, mais lento. Recomendado: 10–20.</small>
           </div>
 
           <div class="form-group">
-            <label for="depth">Profundidade</label>
-            <input type="number" id="depth" name="depth" value="{{.Depth}}" min="1">
-          </div>
-
-          <div class="form-group">
-            <label for="maxtime">Tempo máximo</label>
-            <input type="text" id="maxtime" name="maxtime" value="{{.MaxTime}}">
-          </div>
-
-          <div class="form-group">
-            <label for="latitude">Latitude</label>
-            <input type="number" step="any" id="latitude" name="latitude" value="{{.Lat}}">
-          </div>
-
-          <div class="form-group">
-            <label for="longitude">Longitude</label>
-            <input type="number" step="any" id="longitude" name="longitude" value="{{.Lon}}">
-          </div>
-
-          <div class="form-group">
-            <label for="radius">Raio (metros)</label>
-            <input type="number" id="radius" name="radius" value="{{.Radius}}">
-          </div>
-
-          <div class="form-group checkbox-group">
-            <input type="checkbox" id="fastmode" name="fastmode" {{if .FastMode}}checked{{end}}>
-            <label for="fastmode">Modo rápido (BETA)</label>
+            <label for="maxtime">Tempo limite por busca</label>
+            <input type="text" id="maxtime" name="maxtime" value="{{.MaxTime}}" placeholder="10m">
+            <small class="field-hint">Tempo máximo antes de encerrar a busca automaticamente. Ex: <code>5m</code>, <code>30m</code>, <code>1h</code>.</small>
           </div>
 
           <div class="form-group checkbox-group">
             <input type="checkbox" id="email" name="email" {{if .Email}}checked{{end}}>
-            <label for="email">Extrair emails</label>
+            <label for="email">Buscar e-mails nos sites</label>
+            <small class="field-hint" style="display:block;margin-top:4px">O scraper acessa o site de cada lead para encontrar e-mails de contato. Deixa a busca mais lenta.</small>
           </div>
 
-          <div class="form-group">
-            <label for="proxies">Proxies (um por linha)</label>
-            <textarea id="proxies" name="proxies" rows="3"
-                      placeholder="https://user:pass@proxy:443">{{.ProxiesString}}</textarea>
+          <div class="form-group checkbox-group">
+            <input type="checkbox" id="fastmode" name="fastmode" {{if .FastMode}}checked{{end}}>
+            <label for="fastmode">Modo expresso</label>
+            <small class="field-hint" style="display:block;margin-top:4px">Retorna até 21 resultados muito rapidamente, sem rolagem. Útil para testes rápidos.</small>
           </div>
+
+          <!-- Campos técnicos ocultos com valores padrão -->
+          <input type="hidden" name="zoom"      value="{{.Zoom}}">
+          <input type="hidden" name="latitude"  value="{{.Lat}}">
+          <input type="hidden" name="longitude" value="{{.Lon}}">
+          <input type="hidden" name="radius"    value="{{.Radius}}">
         </details>
       </form>
     </div>
 
     <!-- Lista de buscas recentes -->
     <div class="sidebar-section" style="flex:1">
-      <div class="section-label">BUSCAS RECENTES</div>
+      <div class="section-label">HISTÓRICO DE BUSCAS</div>
       <div id="job-list" hx-get="/jobs" hx-trigger="load, every 10s">
         <!-- cards inseridos pelo HTMX -->
       </div>
@@ -150,18 +137,108 @@
       </div>
     </div>
 
+    <!-- Toolbar de filtros (aparece ao selecionar uma busca) -->
+    <div class="leads-toolbar" id="leads-toolbar" style="display:none">
+      <input
+        class="leads-search"
+        type="text"
+        id="search-leads"
+        placeholder="🔍 Buscar por nome..."
+        oninput="debouncedReload()"
+      >
+
+      <div class="filter-chips">
+        <span class="filter-label">Qualificação:</span>
+        <button class="chip chip-all chip-active" onclick="setGrade(this, '')">TODOS</button>
+        <button class="chip chip-premium"   onclick="setGrade(this, 'PREMIUM')">PREMIUM</button>
+        <button class="chip chip-qualified" onclick="setGrade(this, 'QUALIFICADO')">QUALIFICADO</button>
+        <button class="chip chip-basic"     onclick="setGrade(this, 'BÁSICO')">BÁSICO</button>
+        <button class="chip chip-weak"      onclick="setGrade(this, 'FRACO')">FRACO</button>
+      </div>
+
+      <div class="filter-sort">
+        <select id="sort-by" onchange="reloadLeads()">
+          <option value="pontuacao">↕ Pontuação</option>
+          <option value="avaliacao">↕ Avaliação</option>
+          <option value="avaliacoes">↕ Nº Avaliações</option>
+          <option value="nome">↕ Nome (A-Z)</option>
+        </select>
+        <button class="btn-order" id="btn-order" onclick="toggleOrder()">↓ Maior primeiro</button>
+      </div>
+
+      <span class="leads-count" id="leads-count"></span>
+    </div>
+
+    <!-- Tabela de leads -->
+    <div class="leads-table-wrap" id="leads-table-wrap" style="display:none">
+      <table class="leads-table">
+        <thead>
+          <tr>
+            <th>Ligado?</th>
+            <th>Nome</th>
+            <th>Telefone</th>
+            <th>Cidade</th>
+            <th>Avaliação</th>
+            <th>Nº Aval.</th>
+            <th>Qualificação</th>
+            <th>Pontuação</th>
+            <th>Site</th>
+          </tr>
+        </thead>
+        <tbody id="leads-tbody"></tbody>
+      </table>
+    </div>
+
     <div class="main-hint" id="main-hint">
       <p>← Selecione uma busca concluída na barra lateral</p>
-      <p>para ver as estatísticas de qualificação</p>
+      <p>para ver os leads extraídos</p>
     </div>
 
   </main>
 </div>
 
 <script>
-// Carrega as estatísticas de um job e atualiza os cards
-function loadStats(jobId) {
+let currentJobId = null;
+let currentGrade = '';
+let currentOrder = 'desc';
+let debounceTimer = null;
+let currentLeads = [];
+
+const GRADE_CLASS = {
+  'PREMIUM':     'grade-premium',
+  'QUALIFICADO': 'grade-qualified',
+  'BÁSICO':      'grade-basic',
+  'FRACO':       'grade-weak',
+};
+
+function leadKey(jobId, nome, telefone) {
+  return 'called:' + jobId + ':' + nome + ':' + telefone;
+}
+
+function isCalled(jobId, nome, telefone) {
+  return localStorage.getItem(leadKey(jobId, nome, telefone)) === '1';
+}
+
+function toggleCalled(idx, checkbox) {
+  const l = currentLeads[idx];
+  const key = leadKey(currentJobId, l.nome, l.telefone);
+  if (checkbox.checked) {
+    localStorage.setItem(key, '1');
+  } else {
+    localStorage.removeItem(key);
+  }
+  const row = checkbox.closest('tr');
+  row.classList.toggle('lead-called', checkbox.checked);
+}
+
+function loadStats(jobId, cardEl) {
+  currentJobId = jobId;
+
+  document.querySelectorAll('.job-card').forEach(c => c.classList.remove('active'));
+  if (cardEl) cardEl.classList.add('active');
+
   document.getElementById('main-hint').style.display = 'none';
+
   fetch('/job-stats/' + jobId)
     .then(r => r.json())
     .then(d => {
@@ -174,9 +251,128 @@ function loadStats(jobId) {
       ['stat-total','stat-qualified','stat-basic','stat-weak']
         .forEach(id => document.getElementById(id).textContent = '—');
     });
+
+  // Resetar filtros
+  currentGrade = '';
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('chip-active'));
+  const allChip = document.querySelector('.chip-all');
+  if (allChip) allChip.classList.add('chip-active');
+  document.getElementById('search-leads').value = '';
+  document.getElementById('sort-by').value = 'pontuacao';
+  currentOrder = 'desc';
+  document.getElementById('btn-order').textContent = '↓ Maior primeiro';
+
+  document.getElementById('leads-toolbar').style.display = 'flex';
+  reloadLeads();
 }
 
-// Exporta um job para o Google Sheets
+function reloadLeads() {
+  if (!currentJobId) return;
+
+  const q    = document.getElementById('search-leads').value.trim();
+  const sort = document.getElementById('sort-by').value;
+
+  const params = new URLSearchParams({ sort, order: currentOrder });
+  if (q) params.set('q', q);
+  if (currentGrade) params.set('grade', currentGrade);
+
+  document.getElementById('leads-tbody').innerHTML =
+    '<tr><td colspan="8" class="table-msg">Carregando...</td></tr>';
+  document.getElementById('leads-table-wrap').style.display = 'block';
+
+  fetch('/job-leads/' + currentJobId + '?' + params.toString())
+    .then(r => r.json())
+    .then(data => renderLeads(data))
+    .catch(() => {
+      document.getElementById('leads-tbody').innerHTML =
+        '<tr><td colspan="8" class="table-msg">Erro ao carregar leads.</td></tr>';
+    });
+}
+
+function debouncedReload() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(reloadLeads, 350);
+}
+
+function setGrade(el, grade) {
+  currentGrade = grade;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('chip-active'));
+  el.classList.add('chip-active');
+  reloadLeads();
+}
+
+function toggleOrder() {
+  currentOrder = currentOrder === 'desc' ? 'asc' : 'desc';
+  document.getElementById('btn-order').textContent =
+    currentOrder === 'desc' ? '↓ Maior primeiro' : '↑ Menor primeiro';
+  reloadLeads();
+}
+
+function renderLeads(data) {
+  const tbody = document.getElementById('leads-tbody');
+  const count = document.getElementById('leads-count');
+
+  if (!data.leads || data.leads.length === 0) {
+    currentLeads = [];
+    tbody.innerHTML = '<tr><td colspan="9" class="table-msg">Nenhum lead encontrado com esses filtros.</td></tr>';
+    count.textContent = '';
+    return;
+  }
+
+  currentLeads = data.leads;
+
+  count.textContent = data.filtered === data.total
+    ? data.filtered + ' leads'
+    : data.filtered + ' de ' + data.total + ' leads';
+
+  tbody.innerHTML = data.leads.map((l, idx) => {
+    const called = isCalled(currentJobId, l.nome, l.telefone);
+
+    const nomeCell = l.link
+      ? '<a href="' + esc(l.link) + '" target="_blank" rel="noopener noreferrer">' + esc(l.nome) + '</a>'
+      : esc(l.nome);
+
+    const telCell = l.telefone
+      ? '<a href="tel:' + esc(l.telefone) + '" class="lead-phone">' + esc(l.telefone) + '</a>'
+      : '<span class="no-data">—</span>';
+
+    const avalStr = l.avaliacao && l.avaliacao !== '0.0'
+      ? esc(l.avaliacao) + ' <span class="star">★</span>'
+      : '<span class="no-data">—</span>';
+
+    const siteCell = l.site
+      ? '<a href="' + esc(l.site) + '" target="_blank" rel="noopener noreferrer" class="lead-site-link" title="' + esc(l.site) + '">↗ site</a>'
+      : '<span class="no-data">—</span>';
+
+    const badgeClass = GRADE_CLASS[l.qualificacao] || '';
+
+    const toggleCell =
+      '<label class="toggle-switch" title="' + (called ? 'Já liguei' : 'Não liguei ainda') + '">' +
+        '<input type="checkbox" ' + (called ? 'checked' : '') + ' onchange="toggleCalled(' + idx + ', this)">' +
+        '<span class="toggle-slider"></span>' +
+      '</label>';
+
+    return '<tr class="' + (called ? 'lead-called' : '') + '">' +
+      '<td class="td-toggle">' + toggleCell + '</td>' +
+      '<td class="lead-nome" title="' + esc(l.nome) + '">' + nomeCell + '</td>' +
+      '<td>' + telCell + '</td>' +
+      '<td>' + esc(l.cidade || '—') + '</td>' +
+      '<td class="lead-rating">' + avalStr + '</td>' +
+      '<td>' + esc(l.n_avaliacoes || '—') + '</td>' +
+      '<td><span class="grade-badge ' + badgeClass + '">' + esc(l.qualificacao || '—') + '</span></td>' +
+      '<td class="lead-score">' + esc(l.pontuacao || '—') + '</td>' +
+      '<td>' + siteCell + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+function esc(str) {
+  if (!str) return '';
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
 function exportToSheets(event, jobId) {
   event.stopPropagation();
   const sid = prompt('Cole o ID da planilha Google Sheets:\n(parte da URL entre /d/ e /edit)');

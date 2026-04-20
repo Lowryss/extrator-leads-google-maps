@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -125,6 +126,10 @@ func New(svc *Service, addr string) (*Server, error) {
 	mux.HandleFunc("/job-stats/{id}", func(w http.ResponseWriter, r *http.Request) {
 		r = requestWithID(r)
 		ans.jobStatsHandler(w, r)
+	})
+	mux.HandleFunc("/job-leads/{id}", func(w http.ResponseWriter, r *http.Request) {
+		r = requestWithID(r)
+		ans.jobLeadsHandler(w, r)
 	})
 
 	handler := securityHeaders(mux)
@@ -765,6 +770,154 @@ func (s *Server) apiDeleteJob(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusOK)
+}
+
+// --- Job Leads ---
+
+type leadRow struct {
+	Nome         string `json:"nome"`
+	Categoria    string `json:"categoria"`
+	Telefone     string `json:"telefone"`
+	Site         string `json:"site"`
+	Email        string `json:"email"`
+	Cidade       string `json:"cidade"`
+	Estado       string `json:"estado"`
+	Avaliacao    string `json:"avaliacao"`
+	NAvaliacoes  string `json:"n_avaliacoes"`
+	Completude   string `json:"completude"`
+	Qualificacao string `json:"qualificacao"`
+	Pontuacao    string `json:"pontuacao"`
+	Link         string `json:"link"`
+}
+
+type leadsResponse struct {
+	Total    int       `json:"total"`
+	Filtered int       `json:"filtered"`
+	Leads    []leadRow `json:"leads"`
+}
+
+func safeCol(row []string, i int) string {
+	if i < len(row) {
+		return row[i]
+	}
+	return ""
+}
+
+func (s *Server) jobLeadsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	jobID, ok := getIDFromRequest(r)
+	if !ok {
+		http.Error(w, "id inválido", http.StatusBadRequest)
+		return
+	}
+
+	csvPath, err := s.svc.GetCSV(r.Context(), jobID.String())
+	if err != nil {
+		renderJSON(w, http.StatusNotFound, apiError{Code: 404, Message: err.Error()})
+		return
+	}
+
+	f, err := os.Open(csvPath)
+	if err != nil {
+		renderJSON(w, http.StatusInternalServerError, apiError{Code: 500, Message: err.Error()})
+		return
+	}
+	defer f.Close()
+
+	rows, err := csv.NewReader(f).ReadAll()
+	if err != nil || len(rows) < 2 {
+		renderJSON(w, http.StatusOK, leadsResponse{Leads: []leadRow{}})
+		return
+	}
+
+	// CSV columns: 0=Nome 1=Categoria 2=Telefone 3=Site 4=Email 5=Endereço 6=Cidade
+	// 7=Estado 8=CEP 9=Avaliação 10=Nº Avaliações 11=Fotos 12=Horário 13=Status
+	// 14=Completude 15=Qualificação 16=Pontuação 17=Link
+
+	gradeFilter := r.URL.Query().Get("grade")
+	searchQuery := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	sortBy := r.URL.Query().Get("sort")
+	sortOrder := r.URL.Query().Get("order")
+
+	if sortBy == "" {
+		sortBy = "pontuacao"
+	}
+	if sortOrder == "" {
+		sortOrder = "desc"
+	}
+
+	total := len(rows) - 1
+	leads := make([]leadRow, 0, total)
+
+	for _, row := range rows[1:] {
+		qual := safeCol(row, 15)
+		nome := safeCol(row, 0)
+
+		if gradeFilter != "" && qual != gradeFilter {
+			continue
+		}
+		if searchQuery != "" && !strings.Contains(strings.ToLower(nome), searchQuery) {
+			continue
+		}
+
+		leads = append(leads, leadRow{
+			Nome:         nome,
+			Categoria:    safeCol(row, 1),
+			Telefone:     safeCol(row, 2),
+			Site:         safeCol(row, 3),
+			Email:        safeCol(row, 4),
+			Cidade:       safeCol(row, 6),
+			Estado:       safeCol(row, 7),
+			Avaliacao:    safeCol(row, 9),
+			NAvaliacoes:  safeCol(row, 10),
+			Completude:   safeCol(row, 14),
+			Qualificacao: qual,
+			Pontuacao:    safeCol(row, 16),
+			Link:         safeCol(row, 17),
+		})
+	}
+
+	sort.Slice(leads, func(i, j int) bool {
+		desc := sortOrder == "desc"
+		switch sortBy {
+		case "nome":
+			if desc {
+				return leads[i].Nome > leads[j].Nome
+			}
+			return leads[i].Nome < leads[j].Nome
+		case "avaliacao":
+			ai, _ := strconv.ParseFloat(leads[i].Avaliacao, 64)
+			aj, _ := strconv.ParseFloat(leads[j].Avaliacao, 64)
+			if desc {
+				return ai > aj
+			}
+			return ai < aj
+		case "avaliacoes":
+			ai, _ := strconv.Atoi(leads[i].NAvaliacoes)
+			aj, _ := strconv.Atoi(leads[j].NAvaliacoes)
+			if desc {
+				return ai > aj
+			}
+			return ai < aj
+		default: // pontuacao
+			pi, _ := strconv.Atoi(leads[i].Pontuacao)
+			pj, _ := strconv.Atoi(leads[j].Pontuacao)
+			if desc {
+				return pi > pj
+			}
+			return pi < pj
+		}
+	})
+
+	renderJSON(w, http.StatusOK, leadsResponse{
+		Total:    total,
+		Filtered: len(leads),
+		Leads:    leads,
+	})
 }
 
 func renderJSON(w http.ResponseWriter, code int, data any) {
